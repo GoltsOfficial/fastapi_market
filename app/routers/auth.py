@@ -1,20 +1,12 @@
 # app/routers/auth.py
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from app.database import SessionLocal
+from app.database import SessionLocal, get_db
 from app.models import User
 from app.schemas import UserCreate, UserOut, LoginRequest, Token
-from app.security import hash_password, verify_password, create_access_token
+from app.security import hash_password, verify_password, create_access_token, get_current_user
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 @router.post("/register", response_model=UserOut, status_code=201)
@@ -47,3 +39,8 @@ def login(data: LoginRequest, db: Session = Depends(get_db)):
 
     token = create_access_token({"sub": user.username})
     return Token(access_token=token)
+
+
+@router.get("/me", response_model=UserOut)
+def read_me(current_user: User = Depends(get_current_user)):
+    return current_user
