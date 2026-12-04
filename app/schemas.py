@@ -18,3 +18,12 @@ class UserOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+# app/schemas.py  (добавляем)
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
