@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.models import User
 from app.schemas import UserCreate, UserOut
+from app.security import hash_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -26,7 +27,7 @@ def register(data: UserCreate, db: Session = Depends(get_db)):
     user = User(
         email=data.email,
         username=data.username,
-        hashed_password=data.password,  # ← ВРЕМЕННО храним plain, на следующем шаге исправим
+        hashed_password=hash_password(data.password),  # ← теперь хэш
     )
     db.add(user)
     db.commit()
