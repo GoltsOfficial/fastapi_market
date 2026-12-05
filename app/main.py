@@ -4,13 +4,10 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.staticfiles import StaticFiles
 
-from app.routers import auth, catalog, cart, admin as admin_router, payments
+from app.routers import auth, catalog, cart, admin as admin_router, payments, reviews
 from app.admin import setup_admin
-
-# В проде схему поднимает Alembic (`alembic upgrade head`).
-# create_all оставлен как fallback для чистого старта без миграций.
-from app.database import engine, Base  # noqa: E402
-from app import models  # noqa: F401,E402
+from app.database import engine, Base
+from app import models  # noqa: F401
 
 Base.metadata.create_all(bind=engine)
 
@@ -39,6 +36,7 @@ app.include_router(catalog.router)
 app.include_router(cart.router)
 app.include_router(admin_router.router)
 app.include_router(payments.router)
+app.include_router(reviews.router)
 
 setup_admin(app)
 

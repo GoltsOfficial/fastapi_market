@@ -6,10 +6,10 @@ from markupsafe import Markup
 from sqladmin import Admin, ModelView
 from sqladmin.authentication import AuthenticationBackend
 from starlette.requests import Request
-from wtforms import SelectField, TextAreaField, StringField
+from wtforms import SelectField, TextAreaField
 
 from app.database import SessionLocal, engine
-from app.models import Category, Product, User, Order, OrderItem, DELIVERY_STATUSES
+from app.models import Category, Product, User, Order, OrderItem, Review
 from app.security import verify_password
 
 
@@ -42,7 +42,7 @@ class AdminAuth(AuthenticationBackend):
 
 def _badge(text: str, bg: str, color: str) -> Markup:
     return Markup(
-        f'<span style="background:{bg};color:{color};padding:2px 8px;' 
+        f'<span style="background:{bg};color:{color};padding:2px 8px;'
         f'border-radius:999px;font-size:12px;white-space:nowrap;">{text}</span>'
     )
 
@@ -94,6 +94,17 @@ def _delivery_status(order: Order, _attr) -> Markup:
 def _amount_cell(order: Order, _attr) -> Markup:
     rub = order.total_amount / 100
     return Markup(f"<strong>{rub:,.2f} ₽</strong>".replace(",", " "))
+
+
+def _stars(review: Review, _attr) -> Markup:
+    n = max(0, min(5, review.rating or 0))
+    return Markup(f'<span style="color:#f59e0b;letter-spacing:1px;">{"★" * n}{"☆" * (5 - n)}</span>')
+
+
+def _published(review: Review, _attr) -> Markup:
+    if review.is_published:
+        return _badge("опубликован", "#dcfce7", "#166534")
+    return _badge("скрыт", "#f3f4f6", "#6b7280")
 
 
 class UserAdmin(ModelView, model=User):
@@ -235,6 +246,37 @@ class OrderItemAdmin(ModelView, model=OrderItem):
     page_size = 50
 
 
+class ReviewAdmin(ModelView, model=Review):
+    column_list = [
+        Review.id, Review.product_id, Review.user_id, Review.rating,
+        Review.text, Review.is_published, Review.created_at,
+    ]
+    column_labels = {
+        Review.id: "ID", Review.product_id: "Товар", Review.user_id: "User",
+        Review.rating: "Оценка", Review.text: "Текст",
+        Review.is_published: "Статус", Review.created_at: "Дата",
+    }
+    column_searchable_list = [Review.text]
+    column_sortable_list = [Review.id, Review.rating, Review.created_at, Review.is_published]
+    column_formatters = {
+        Review.rating: _stars,
+        Review.is_published: _published,
+    }
+    form_columns = [
+        Review.product_id, Review.user_id, Review.rating, Review.text, Review.is_published,
+    ]
+    form_overrides = {"text": TextAreaField, "is_published": SelectField, "rating": SelectField}
+    form_args = {
+        "is_published": {"choices": [(1, "опубликован"), (0, "скрыт")]},
+        "rating": {"choices": [(i, f"{i} ★") for i in range(1, 6)]},
+    }
+    column_filters = [Review.product_id, Review.user_id, Review.is_published, Review.rating]
+    name = "Отзыв"
+    name_plural = "Отзывы"
+    icon = "fa-solid fa-star"
+    page_size = 25
+
+
 def setup_admin(app) -> Admin:
     authentication_backend = AdminAuth(secret_key="change-me-in-prod-42chars!")
     admin = Admin(
@@ -247,4 +289,5 @@ def setup_admin(app) -> Admin:
     admin.add_view(ProductAdmin)
     admin.add_view(OrderAdmin)
     admin.add_view(OrderItemAdmin)
+    admin.add_view(ReviewAdmin)
     return admin
