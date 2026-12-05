@@ -4,11 +4,12 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.staticfiles import StaticFiles
 
-from app.database import engine, Base
+from app.database import engine, Base, ensure_schema
 from app.routers import auth, catalog, cart, admin as admin_router, payments
 from app.admin import setup_admin
 
-Base.metadata.create_all(bind=engine)  # на этапе разработки; в проде — Alembic
+# создаём таблицы и добавляем недостающие колонки (dev SQLite)
+ensure_schema()
 
 app = FastAPI(title="FastAPI Market")
 
@@ -44,4 +45,4 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 
 @app.get("/")
 def root():
-    return {"message": "FastAPI Market API. Admin: /admin, Docs: /docs"}
+    return {"message": "FastAPI Market API. Admin: /admin, Docs: /docs, Shop: /static/index.html"}
