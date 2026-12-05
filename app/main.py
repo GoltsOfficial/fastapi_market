@@ -4,12 +4,15 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.staticfiles import StaticFiles
 
-from app.database import engine, Base, ensure_schema
 from app.routers import auth, catalog, cart, admin as admin_router, payments
 from app.admin import setup_admin
 
-# создаём таблицы и добавляем недостающие колонки (dev SQLite)
-ensure_schema()
+# В проде схему поднимает Alembic (`alembic upgrade head`).
+# create_all оставлен как fallback для чистого старта без миграций.
+from app.database import engine, Base  # noqa: E402
+from app import models  # noqa: F401,E402
+
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="FastAPI Market")
 
@@ -37,7 +40,6 @@ app.include_router(cart.router)
 app.include_router(admin_router.router)
 app.include_router(payments.router)
 
-# SQLAdmin панель: /admin
 setup_admin(app)
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -45,4 +47,6 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 
 @app.get("/")
 def root():
-    return {"message": "FastAPI Market API. Admin: /admin, Docs: /docs, Shop: /static/index.html"}
+    return {
+        "message": "FastAPI Market API. Admin: /admin, Docs: /docs, Shop: /static/index.html"
+    }
