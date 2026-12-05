@@ -1,404 +1,596 @@
-// ═══════════════════════════════════════════════════════════
-//  Shop Frontend — app.js
-// ═══════════════════════════════════════════════════════════
-const API = "http://localhost:8000";
+/* DNS Market frontend */
+const API = ""; // same origin
 
-// ── УТИЛИТЫ ────────────────────────────────────────────────
-function toast(msg, type = "ok") {
-    const el = document.createElement("div");
-    el.className = `toast ${type}`;
-    el.textContent = msg;
-    document.getElementById("toasts").appendChild(el);
-    setTimeout(() => el.remove(), 3500);
+const state = {
+  token: localStorage.getItem("token") || null,
+  user: null,
+  cart: JSON.parse(localStorage.getItem("cart") || "[]"),
+  categories: [],
+  currentCategory: null,
+};
+
+// ── helpers ────────────────────────────────────────
+function toast(msg, type = "") {
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById("toasts").appendChild(el);
+  setTimeout(() => el.remove(), 3500);
 }
 
-function show(page) {
-    document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
-    document.getElementById("page-" + page)?.classList.add("active");
-}
-
-function fmtPrice(cop) {
-    return (cop / 100).toLocaleString("ru-RU") + " ₽";
-}
-
-// ── НАВИГАЦИЯ ──────────────────────────────────────────────
-document.querySelectorAll("[data-page]").forEach(a => {
-    a.addEventListener("click", e => {
-        e.preventDefault();
-        nav(a.dataset.page);
-    });
-});
-
-function nav(page) {
-    if (page === "admin" && !isAuth()) {
-        show("login");
-        toast("Войдите как админ", "err");
-        return;
-    }
-    if (page === "home") loadHome();
-    if (page === "admin") loadAdmin();
-    if (page === "cart") renderCart();
-    show(page);
-}
-
-// ── СОСТОЯНИЕ (корзина — localStorage) ─────────────────────
-function getCart() {
-    return JSON.parse(localStorage.getItem("cart") || "[]");
-    // → [{ product_id, name, price, qty }]
-}
-
-function setCart(items) {
-    localStorage.setItem("cart", JSON.stringify(items));
-    updateCartBadge();
+function saveCart() {
+  localStorage.setItem("cart", JSON.stringify(state.cart));
+  updateCartBadge();
 }
 
 function updateCartBadge() {
-    const items = getCart();
-    document.getElementById("cart-count").textContent = items.reduce((s, i) => s + i.qty, 0);
+  const count = state.cart.reduce((s, i) => s + i.qty, 0);
+  const badge = document.getElementById("cart-count");
+  badge.textContent = count;
+  badge.dataset.zero = count === 0 ? "1" : "0";
 }
 
-function addToCart(product) {
-    const cart = getCart();
-    const existing = cart.find(i => i.product_id === product.id);
-    if (existing) existing.qty++;
-    else cart.push({product_id: product.id, name: product.name, price: product.price, qty: 1});
-    setCart(cart);
-    toast(`«${product.name}» в корзине`);
+function formatPrice(kopecks) {
+  return (kopecks / 100).toLocaleString("ru-RU", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }) + " ₽";
 }
 
-document.getElementById("nav-cart").addEventListener("click", e => {
-    e.preventDefault();
-    nav("cart");
-});
-
-// ── ШАГ 1: ГЛАВНАЯ — категории ─────────────────────────────
-async function loadHome() {
-    const grid = document.getElementById("categories-grid");
-    grid.innerHTML = '<p class="loading">Загрузка…</p>';
-    try {
-        const res = await fetch(`${API}/categories`);
-        if (!res.ok) throw new Error();
-        const cats = await res.json();
-        grid.innerHTML = cats.map(c =>
-            `<div class="grid-card" data-slug="${c.slug}">
-         <h4>${c.name}</h4>
-       </div>`
-        ).join("");
-        grid.querySelectorAll("[data-slug]").forEach(card => {
-            card.addEventListener("click", () => loadCategory(card.dataset.slug));
-        });
-    } catch {
-        grid.innerHTML = '<p class="loading">Ошибка загрузки</p>';
-    }
-}
-
-// ── ШАГ 2: КОРЗИНА (в категории) — товары ──────────────────
-async function loadCategory(slug) {
-    const grid = document.getElementById("categories-grid");
-    grid.innerHTML = '<p class="loading">Загрузка товаров…</p>';
-    try {
-        const res = await fetch(`${API}/categories/${slug}/products`);
-        if (!res.ok) throw new Error("Не найдено");
-        const products = await res.json();
-        if (!products.length) {
-            grid.innerHTML = '<p class="loading">Товаров пока нет</p>';
-            return;
-        }
-        grid.innerHTML = products.map(p =>
-            `<div class="product-card">
-         <span class="name">${p.name}</span>
-         <span class="desc">${p.description || ""}</span>
-         <span class="price">${fmtPrice(p.price)}</span>
-         <span class="qty">Остаток: ${p.quantity}</span>
-         <button data-add="${p.id}" data-name="${p.name}" data-price="${p.price}">В корзину</button>
-       </div>`
-        ).join("");
-        grid.querySelectorAll("[data-add]").forEach(btn => {
-            btn.addEventListener("click", () => {
-                const p = {id: +btn.dataset.add, name: btn.dataset.name, price: +btn.dataset.price};
-                addToCart(p);
-            });
-        });
-    } catch (err) {
-        grid.innerHTML = `<p class="loading">${err.message}</p>`;
-    }
-}
-
-// ── ШАГ 3: РЕНДЕР КОРЗИНЫ ──────────────────────────────────
-function renderCart() {
-    const items = getCart();
-    const box = document.getElementById("cart-items");
-    if (!items.length) {
-        box.innerHTML = '<p class="loading">Корзина пуста</p>';
-        document.getElementById("cart-total").textContent = "0";
-        return;
-    }
-    box.innerHTML = items.map((i, idx) =>
-        `<div class="cart-item">
-       <div class="info">
-         <strong>${i.name}</strong>
-         <div>${fmtPrice(i.price)} × ${i.qty} = ${fmtPrice(i.price * i.qty)}</div>
-       </div>
-       <div class="qty-ctrl">
-         <button data-act="dec" data-idx="${idx}">−</button>
-         <span>${i.qty}</span>
-         <button data-act="inc" data-idx="${idx}">+</button>
-         <button data-act="del" data-idx="${idx}" class="danger sm">✕</button>
-       </div>
-     </div>`
-    ).join("");
-
-    const total = items.reduce((s, i) => s + i.price * i.qty, 0);
-    document.getElementById("cart-total").textContent = fmtPrice(total);
-
-    box.querySelectorAll("[data-act]").forEach(btn => {
-        btn.addEventListener("click", () => {
-            const idx = +btn.dataset.idx;
-            const act = btn.dataset.act;
-            const cart = getCart();
-            if (act === "inc") cart[idx].qty++;
-            if (act === "dec" && cart[idx].qty > 1) cart[idx].qty--;
-            if (act === "del") cart.splice(idx, 1);
-            setCart(cart);
-            renderCart();
-        });
-    });
-}
-
-// ── ШАГ 4: ОПЛАТА ──────────────────────────────────────────
-document.getElementById("btn-pay").addEventListener("click", async () => {
-    const cart = getCart();
-    if (!cart.length) {
-        toast("Корзина пуста", "err");
-        return;
-    }
-
-    // Гость? → переадресация на регистрацию
-    if (!isAuth()) {
-        toast("Войдите, чтобы оплатить", "err");
-        show("register");
-        return;
-    }
-
-    const btn = document.getElementById("btn-pay");
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner"></span>Оплата…';
-
-    const body = {items: cart.map(i => ({product_id: i.product_id, qty: i.qty}))};
-
-    try {
-        const res = await fetch(`${API}/cart/pay`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${localStorage.getItem("token")}`,
-            },
-            body: JSON.stringify(body),
-        });
-        if (!res.ok) {
-            const d = await res.json().catch(() => ({}));
-            throw new Error(d.detail || "Ошибка оплаты");
-        }
-        const data = await res.json();
-        toast(data.message, "ok");
-        setCart([]);          // корзина очищена
-        renderCart();
-        nav("home");          // возвращаемся на главную
-    } catch (err) {
-        toast(err.message, "err");
-    } finally {
-        btn.disabled = false;
-        btn.textContent = "Оплатить";
-    }
-});
-
-// ── ШАГ 5: АВТОРИЗАЦИЯ ─────────────────────────────────────
-function isAuth() {
-    return !!localStorage.getItem("token");
-}
-
-function updateNavUser() {
-    const el = document.getElementById("nav-user");
-    el.textContent = isAuth() ? "Кабинет" : "Войти";
-}
-
-document.getElementById("nav-user").addEventListener("click", e => {
-    e.preventDefault();
-    if (isAuth()) toast("Вы уже авторизованы", "ok");
-    else show("login");
-});
-
-// Регистрация
-document.getElementById("form-register").addEventListener("submit", async e => {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.target));
-    try {
-        const res = await fetch(`${API}/auth/register`, {
-            method: "POST", headers: {"Content-Type": "application/json"},
-            body: JSON.stringify(body),
-        });
-        if (!res.ok) {
-            const d = await res.json();
-            throw new Error(d.detail);
-        }
-        toast("Аккаунт создан!", "ok");
-        // Сразу логиним
-        const lres = await fetch(`${API}/auth/login`, {
-            method: "POST", headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({username: body.username, password: body.password}),
-        });
-        const ldata = await lres.json();
-        localStorage.setItem("token", ldata.access_token);
-        updateNavUser();
-        toast("Вы вошли. Можно оплатить!", "ok");
-        nav("cart");
-    } catch (err) {
-        toast(err.message, "err");
-    }
-});
-
-// Логин
-document.getElementById("form-login").addEventListener("submit", async e => {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.target));
-    try {
-        const res = await fetch(`${API}/auth/login`, {
-            method: "POST", headers: {"Content-Type": "application/json"},
-            body: JSON.stringify(body),
-        });
-        if (!res.ok) {
-            const d = await res.json();
-            throw new Error(d.detail);
-        }
-        const {access_token} = await res.json();
-        localStorage.setItem("token", access_token);
-        updateNavUser();
-        toast("Вы вошли", "ok");
-        nav("cart");
-    } catch (err) {
-        toast(err.message, "err");
-    }
-});
-
-// Logout
-document.getElementById("btn-logout").addEventListener("click", () => {
+async function api(path, opts = {}) {
+  const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+  if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
+  const res = await fetch(API + path, { ...opts, headers });
+  if (res.status === 401) {
+    state.token = null;
     localStorage.removeItem("token");
-    updateNavUser();
-    toast("Вы вышли", "ok");
-    nav("home");
+    updateUserUI();
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) {
+    const detail = data?.detail || data?.message || res.statusText;
+    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+  }
+  return data;
+}
+
+// ── navigation ─────────────────────────────────────
+function showPage(name) {
+  document.querySelectorAll(".page").forEach((p) => p.classList.remove("active"));
+  const page = document.getElementById(`page-${name}`);
+  if (page) page.classList.add("active");
+  window.scrollTo(0, 0);
+
+  if (name === "cart") renderCart();
+  if (name === "orders") renderOrders();
+  if (name === "admin") loadAdmin();
+  if (name === "home" && !state.currentCategory) loadHome();
+}
+
+document.addEventListener("click", (e) => {
+  const link = e.target.closest("[data-page]");
+  if (!link) return;
+  e.preventDefault();
+  const page = link.dataset.page;
+  if (page === "admin" && (!state.user || state.user.role !== "admin")) {
+    toast("Нужны права администратора", "error");
+    showPage("login");
+    return;
+  }
+  if (page === "orders" && !state.token) {
+    showPage("login");
+    return;
+  }
+  showPage(page);
 });
 
-// ── ШАГ 6: АДМИН-ПАНЕЛЬ ────────────────────────────────────
-async function loadAdmin() {
-    await loadAdminCats();
-    await loadAdminProducts();
-    await fillAdminCatSelect();
+// ── auth UI ────────────────────────────────────────
+function updateUserUI() {
+  const label = document.getElementById("user-label");
+  const nav = document.getElementById("nav-user");
+  if (state.user) {
+    label.textContent = state.user.username;
+    nav.dataset.page = state.user.role === "admin" ? "admin" : "orders";
+  } else {
+    label.textContent = "Войти";
+    nav.dataset.page = "login";
+  }
 }
 
-async function loadAdminCats() {
-    const res = await fetch(`${API}/admin/categories`, {
-        headers: {Authorization: `Bearer ${localStorage.getItem("token")}`},
+async function loadMe() {
+  if (!state.token) return;
+  try {
+    state.user = await api("/auth/me");
+    updateUserUI();
+  } catch {
+    state.token = null;
+    localStorage.removeItem("token");
+    updateUserUI();
+  }
+}
+
+// ── catalog ────────────────────────────────────────
+const CAT_ICONS = ["💻", "📱", "🎧", "📺", "⌨️", "🖱️", "📷", "🎮", "🔌", "📦"];
+
+async function loadCategories() {
+  state.categories = await api("/categories");
+  const nav = document.getElementById("nav-categories");
+  nav.innerHTML =
+    `<button class="cat-chip ${!state.currentCategory ? "active" : ""}" data-cat="">Все</button>` +
+    state.categories
+      .map(
+        (c) =>
+          `<button class="cat-chip ${state.currentCategory === c.slug ? "active" : ""}" data-cat="${c.slug}">${c.name}</button>`
+      )
+      .join("");
+
+  nav.querySelectorAll(".cat-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const slug = btn.dataset.cat;
+      if (slug) openCategory(slug);
+      else {
+        state.currentCategory = null;
+        loadHome();
+        showPage("home");
+      }
     });
-    const cats = await res.json();
-    const tbody = document.querySelector("#tbl-cats tbody");
-    tbody.innerHTML = cats.map(c =>
-        `<tr><td>${c.name}</td><td>${c.slug}</td>
-      <td><button class="sm danger" data-del-cat="${c.id}">Удалить</button></td></tr>`
-    ).join("");
-    tbody.querySelectorAll("[data-del-cat]").forEach(b =>
-        b.addEventListener("click", async () => {
-            await fetch(`${API}/admin/categories/${b.dataset.delCat}`, {
-                method: "DELETE",
-                headers: {Authorization: `Bearer ${localStorage.getItem("token")}`},
-            });
-            toast("Категория удалена");
-            loadAdminCats();
-        })
-    );
+  });
 }
 
-async function loadAdminProducts() {
-    const res = await fetch(`${API}/admin/products`, {
-        headers: {Authorization: `Bearer ${localStorage.getItem("token")}`},
+async function loadHome() {
+  state.currentCategory = null;
+  document.getElementById("catalog-title").textContent = "Каталог";
+  document.getElementById("catalog-sub").textContent = "Выберите категорию или ищите товар";
+  document.getElementById("categories-grid").style.display = "grid";
+  document.getElementById("products-grid").style.display = "none";
+
+  const grid = document.getElementById("categories-grid");
+  grid.innerHTML = state.categories
+    .map(
+      (c, i) => `
+    <div class="cat-card" data-slug="${c.slug}">
+      <div class="cat-card-icon">${CAT_ICONS[i % CAT_ICONS.length]}</div>
+      <div class="cat-card-name">${c.name}</div>
+    </div>`
+    )
+    .join("");
+
+  grid.querySelectorAll(".cat-card").forEach((card) => {
+    card.addEventListener("click", () => openCategory(card.dataset.slug));
+  });
+  await loadCategories();
+}
+
+async function openCategory(slug) {
+  state.currentCategory = slug;
+  const cat = state.categories.find((c) => c.slug === slug);
+  document.getElementById("catalog-title").textContent = cat ? cat.name : slug;
+  document.getElementById("catalog-sub").textContent = "Товары в наличии";
+  document.getElementById("categories-grid").style.display = "none";
+  const grid = document.getElementById("products-grid");
+  grid.style.display = "grid";
+  grid.innerHTML = "<p class=\"loading\">Загрузка…</p>";
+  showPage("home");
+  await loadCategories();
+
+  try {
+    const products = await api(`/categories/${slug}/products`);
+    renderProducts(products);
+  } catch (e) {
+    grid.innerHTML = `<p class="empty-state">${e.message}</p>`;
+  }
+}
+
+function renderProducts(products) {
+  const grid = document.getElementById("products-grid");
+  if (!products.length) {
+    grid.innerHTML = `<div class="empty-state"><div class="empty-icon">📦</div><p>Нет товаров</p></div>`;
+    return;
+  }
+  grid.innerHTML = products
+    .map((p) => {
+      const hasDiscount = p.discount_percent > 0;
+      const img = p.image_url
+        ? `<img src="${p.image_url}" alt="${p.name}"/>`
+        : `<span class="placeholder">📦</span>`;
+      return `
+      <article class="product-card">
+        <div class="product-img">
+          ${hasDiscount ? `<span class="discount-badge">−${p.discount_percent}%</span>` : ""}
+          ${img}
+        </div>
+        <div class="product-body">
+          <div class="product-name">${p.name}</div>
+          <div class="product-prices">
+            <span class="price-final">${formatPrice(p.final_price || p.price)}</span>
+            ${hasDiscount ? `<span class="price-old">${formatPrice(p.price)}</span>` : ""}
+          </div>
+          <div class="product-stock in-stock">В наличии: ${p.quantity} шт.</div>
+          <button class="btn btn-primary btn-add" data-id="${p.id}" data-name="${p.name}" data-price="${p.final_price || p.price}" data-qty="${p.quantity}">
+            В корзину
+          </button>
+        </div>
+      </article>`;
+    })
+    .join("");
+
+  grid.querySelectorAll(".btn-add").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      addToCart({
+        product_id: +btn.dataset.id,
+        name: btn.dataset.name,
+        price: +btn.dataset.price,
+        max: +btn.dataset.qty,
+      });
     });
-    const products = await res.json();
-    const tbody = document.querySelector("#tbl-products tbody");
-    tbody.innerHTML = products.map(p =>
-        `<tr><td>${p.id}</td><td>${p.name}</td><td>${fmtPrice(p.price)}</td><td>${p.quantity}</td>
-      <td><button class="sm danger" data-del-prod="${p.id}">Удалить</button></td></tr>`
-    ).join("");
-    tbody.querySelectorAll("[data-del-prod]").forEach(b =>
-        b.addEventListener("click", async () => {
-            await fetch(`${API}/admin/products/${b.dataset.delProd}`, {
-                method: "DELETE",
-                headers: {Authorization: `Bearer ${localStorage.getItem("token")}`},
-            });
-            toast("Товар удалён");
-            loadAdminProducts();
-        })
-    );
+  });
 }
 
-async function fillAdminCatSelect() {
-    const res = await fetch(`${API}/categories`);
-    const cats = await res.json();
-    const sel = document.getElementById("admin-cat-select");
-    sel.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+// ── search ─────────────────────────────────────────
+document.getElementById("btn-search").addEventListener("click", doSearch);
+document.getElementById("search-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") doSearch();
+});
+
+async function doSearch() {
+  const q = document.getElementById("search-input").value.trim();
+  if (!q) return;
+  state.currentCategory = null;
+  document.getElementById("catalog-title").textContent = `Поиск: «${q}»`;
+  document.getElementById("catalog-sub").textContent = "Результаты";
+  document.getElementById("categories-grid").style.display = "none";
+  const grid = document.getElementById("products-grid");
+  grid.style.display = "grid";
+  grid.innerHTML = "<p>Ищем…</p>";
+  showPage("home");
+  try {
+    const products = await api(`/products?q=${encodeURIComponent(q)}`);
+    renderProducts(products);
+  } catch (e) {
+    grid.innerHTML = `<p>${e.message}</p>`;
+  }
 }
 
-// Добавление категории
-document.getElementById("form-add-cat").addEventListener("submit", async e => {
-    e.preventDefault();
-    const name = e.target.name.value;
-    try {
-        const res = await fetch(`${API}/admin/categories`, {
-            method: "POST",
-            headers: {"Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("token")}`},
-            body: JSON.stringify({name}),
-        });
-        if (!res.ok) {
-            const d = await res.json();
-            throw new Error(d.detail);
-        }
-        toast("Категория создана");
-        e.target.reset();
-        loadAdminCats();
-        fillAdminCatSelect();
-    } catch (err) {
-        toast(err.message, "err");
+// ── cart ───────────────────────────────────────────
+function addToCart({ product_id, name, price, max }) {
+  const existing = state.cart.find((i) => i.product_id === product_id);
+  if (existing) {
+    if (existing.qty >= max) {
+      toast("Больше нет на складе", "error");
+      return;
     }
+    existing.qty += 1;
+  } else {
+    state.cart.push({ product_id, name, price, qty: 1, max });
+  }
+  saveCart();
+  toast(`«${name}» добавлен в корзину`, "success");
+}
+
+function renderCart() {
+  const list = document.getElementById("cart-items");
+  const footer = document.getElementById("cart-footer");
+  const empty = document.getElementById("cart-empty");
+
+  if (!state.cart.length) {
+    list.innerHTML = "";
+    footer.style.display = "none";
+    empty.style.display = "block";
+    return;
+  }
+  empty.style.display = "none";
+  footer.style.display = "flex";
+
+  let total = 0;
+  list.innerHTML = state.cart
+    .map((item, idx) => {
+      const line = item.price * item.qty;
+      total += line;
+      return `
+      <div class="cart-item">
+        <div class="cart-item-info">
+          <div class="cart-item-name">${item.name}</div>
+          <div class="cart-item-meta">${formatPrice(item.price)} × ${item.qty}</div>
+        </div>
+        <div class="cart-item-qty">
+          <button data-act="dec" data-idx="${idx}">−</button>
+          <span>${item.qty}</span>
+          <button data-act="inc" data-idx="${idx}">+</button>
+        </div>
+        <div class="cart-item-price">${formatPrice(line)}</div>
+        <button class="btn btn-sm btn-outline" data-act="rm" data-idx="${idx}">✕</button>
+      </div>`;
+    })
+    .join("");
+
+  document.getElementById("cart-total").textContent = formatPrice(total);
+
+  list.querySelectorAll("[data-act]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = +btn.dataset.idx;
+      const act = btn.dataset.act;
+      if (act === "inc") {
+        if (state.cart[idx].qty < state.cart[idx].max) state.cart[idx].qty++;
+        else toast("Нет на складе", "error");
+      } else if (act === "dec") {
+        state.cart[idx].qty--;
+        if (state.cart[idx].qty <= 0) state.cart.splice(idx, 1);
+      } else if (act === "rm") {
+        state.cart.splice(idx, 1);
+      }
+      saveCart();
+      renderCart();
+    });
+  });
+}
+
+document.getElementById("btn-pay").addEventListener("click", async () => {
+  if (!state.token) {
+    toast("Войдите, чтобы оформить заказ", "error");
+    showPage("login");
+    return;
+  }
+  if (!state.cart.length) return;
+
+  try {
+    const body = {
+      items: state.cart.map((i) => ({ product_id: i.product_id, qty: i.qty })),
+    };
+    const res = await api("/cart/pay", { method: "POST", body: JSON.stringify(body) });
+
+    if (res.confirmation_url) {
+      state.cart = [];
+      saveCart();
+      toast("Перенаправляем на оплату…", "success");
+      window.location.href = res.confirmation_url;
+      return;
+    }
+
+    state.cart = [];
+    saveCart();
+    toast(res.message || "Заказ оформлен!", "success");
+    showPage("orders");
+  } catch (e) {
+    toast(e.message, "error");
+  }
 });
 
-// Добавление товара
-document.getElementById("form-add-product").addEventListener("submit", async e => {
-    e.preventDefault();
-    const catId = +e.target.category_id.value;
-    const body = {
-        name: e.target.name.value,
-        price: Math.round(+e.target.price.value * 100),  // рубли → копейки
-        quantity: +e.target.quantity.value,
+// ── orders ─────────────────────────────────────────
+async function renderOrders() {
+  const list = document.getElementById("orders-list");
+  const empty = document.getElementById("orders-empty");
+  if (!state.token) {
+    showPage("login");
+    return;
+  }
+  try {
+    const orders = await api("/cart/orders");
+    if (!orders.length) {
+      list.innerHTML = "";
+      empty.style.display = "block";
+      return;
+    }
+    empty.style.display = "none";
+    list.innerHTML = orders
+      .map((o) => {
+        const items = (o.items || [])
+          .map((i) => `${i.product_name} × ${i.quantity}`)
+          .join(", ");
+        return `
+        <div class="order-card">
+          <div class="order-head">
+            <span class="order-id">Заказ #${o.id}</span>
+            <span class="order-status ${o.status}">${
+              { succeeded: "Оплачен", pending: "Ожидание", canceled: "Отменён" }[o.status] || o.status
+            }</span>
+          </div>
+          <div class="order-items">${items || "—"}</div>
+          <div class="order-total">${formatPrice(o.total_amount)}</div>
+          <div style="font-size:12px;color:#9ca3af;margin-top:6px">${new Date(o.created_at).toLocaleString("ru-RU")}</div>
+        </div>`;
+      })
+      .join("");
+  } catch (e) {
+    list.innerHTML = `<p>${e.message}</p>`;
+  }
+}
+
+// ── auth forms ─────────────────────────────────────
+document.getElementById("form-register").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  try {
+    await api("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        email: fd.get("email"),
+        username: fd.get("username"),
+        password: fd.get("password"),
+      }),
+    });
+    toast("Аккаунт создан, войдите", "success");
+    showPage("login");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+document.getElementById("form-login").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  try {
+    const data = await api("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        username: fd.get("username"),
+        password: fd.get("password"),
+      }),
+    });
+    state.token = data.access_token;
+    localStorage.setItem("token", state.token);
+    await loadMe();
+    toast("Добро пожаловать!", "success");
+    showPage("home");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+document.getElementById("form-forgot").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  try {
+    const res = await api("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email: fd.get("email") }),
+    });
+    toast(res.message || "Ссылка отправлена (проверьте консоль сервера)", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+document.getElementById("form-reset").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  try {
+    await api("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({
+        token: fd.get("token") || document.getElementById("reset-token").value,
+        new_password: fd.get("new_password"),
+        password_confirm: fd.get("password_confirm"),
+      }),
+    });
+    toast("Пароль изменён", "success");
+    showPage("login");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+document.getElementById("btn-logout")?.addEventListener("click", () => {
+  state.token = null;
+  state.user = null;
+  localStorage.removeItem("token");
+  updateUserUI();
+  toast("Вы вышли");
+  showPage("home");
+});
+
+// ── admin (legacy API panel) ───────────────────────
+async function loadAdmin() {
+  try {
+    const cats = await api("/admin/products".replace("/products", "") ? "/categories" : "/categories");
+    // categories for select
+    const allCats = await api("/categories");
+    const sel = document.getElementById("admin-cat-select");
+    sel.innerHTML = allCats.map((c) => `<option value="${c.id}">${c.name}</option>`).join("");
+
+    // table cats
+    const tbody = document.querySelector("#tbl-cats tbody");
+    tbody.innerHTML = allCats
+      .map(
+        (c) =>
+          `<tr><td>${c.name}</td><td>${c.slug}</td>
+           <td><button class="btn btn-sm btn-danger" data-del-cat="${c.id}">Удалить</button></td></tr>`
+      )
+      .join("");
+    tbody.querySelectorAll("[data-del-cat]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await api(`/admin/categories/${btn.dataset.delCat}`, { method: "DELETE" });
+        toast("Удалено", "success");
+        loadAdmin();
+        loadCategories();
+      });
+    });
+
+    const products = await api("/admin/products");
+    const ptbody = document.querySelector("#tbl-products tbody");
+    ptbody.innerHTML = products
+      .map(
+        (p) =>
+          `<tr>
+            <td>${p.id}</td><td>${p.name}</td>
+            <td>${formatPrice(p.price)}</td>
+            <td>${p.discount_percent || 0}%</td>
+            <td>${p.quantity}</td>
+            <td><button class="btn btn-sm btn-danger" data-del-p="${p.id}">Удалить</button></td>
+          </tr>`
+      )
+      .join("");
+    ptbody.querySelectorAll("[data-del-p]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await api(`/admin/products/${btn.dataset.delP}`, { method: "DELETE" });
+        toast("Удалено", "success");
+        loadAdmin();
+      });
+    });
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
+document.getElementById("form-add-cat").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  try {
+    await api("/admin/categories", {
+      method: "POST",
+      body: JSON.stringify({ name: fd.get("name") }),
+    });
+    e.target.reset();
+    toast("Категория добавлена", "success");
+    loadAdmin();
+    loadCategories();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+document.getElementById("form-add-product").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const category_id = fd.get("category_id");
+  try {
+    await api(`/admin/products?category_id=${category_id}`, {
+      method: "POST",
+      body: JSON.stringify({
+        name: fd.get("name"),
+        price: +fd.get("price"),
+        quantity: +fd.get("quantity"),
+        discount_percent: +(fd.get("discount_percent") || 0),
         description: "",
         image_url: "",
-    };
-    try {
-        const res = await fetch(`${API}/admin/products?category_id=${catId}`, {
-            method: "POST",
-            headers: {"Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("token")}`},
-            body: JSON.stringify(body),
-        });
-        if (!res.ok) {
-            const d = await res.json();
-            throw new Error(d.detail);
-        }
-        toast("Товар создан");
-        e.target.reset();
-        loadAdminProducts();
-    } catch (err) {
-        toast(err.message, "err");
-    }
+      }),
+    });
+    e.target.reset();
+    toast("Товар добавлен", "success");
+    loadAdmin();
+  } catch (err) {
+    toast(err.message, "error");
+  }
 });
 
-// ── INIT ───────────────────────────────────────────────────
-updateCartBadge();
-updateNavUser();
-loadHome();
+// ── boot ───────────────────────────────────────────
+(async function init() {
+  updateCartBadge();
+  updateUserUI();
+
+  // reset password from hash
+  const hash = location.hash || "";
+  if (hash.startsWith("#reset")) {
+    const params = new URLSearchParams(hash.split("?")[1] || "");
+    const token = params.get("token");
+    if (token) {
+      document.getElementById("reset-token").value = token;
+      showPage("reset");
+    }
+  }
+
+  await loadMe();
+  await loadCategories();
+  await loadHome();
+})();
