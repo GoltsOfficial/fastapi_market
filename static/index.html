@@ -1,102 +1,111 @@
-<!-- index.html -->
 <!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <title>Auth App</title>
+    <title>Shop</title>
     <link rel="stylesheet" href="style.css"/>
 </head>
 <body>
 
-<!-- ═══ ЭКРАН: Регистрация ═══ -->
-<section id="page-register" class="page active">
-    <h2>Регистрация</h2>
-    <form id="form-register">
-        <label>
-            Email
-            <input type="email" name="email" required/>
-        </label>
-        <label>
-            Username
-            <input type="text" name="username" required minlength="3"/>
-        </label>
-        <label>
-            Пароль
-            <input type="password" name="password" required minlength="6"/>
-        </label>
-        <button type="submit">Создать аккаунт</button>
-    </form>
-    <p class="switch">
-        Уже есть аккаунт?
-        <a href="#" data-goto="login">Войти</a>
-    </p>
+<!-- ═══ НАВИГАЦИЯ ═══ -->
+<nav class="nav">
+    <a href="#" data-page="home" class="nav-logo">🛒 Shop</a>
+    <div class="nav-links">
+        <a href="#" data-page="home">Главная</a>
+        <a href="#" data-page="admin" class="nav-admin">Админ</a>
+        <a href="#" id="nav-cart" class="nav-cart">🛍 <span id="cart-count">0</span></a>
+        <a href="#" id="nav-user">Войти</a>
+    </div>
+</nav>
+
+<!-- ═══ ГЛАВНАЯ: категории ═══ -->
+<section id="page-home" class="page active">
+    <h1>Каталог</h1>
+    <div id="categories-grid" class="grid">
+        <p class="loading">Загрузка…</p>
+    </div>
 </section>
 
-<!-- ═══ ЭКРАН: Логин ═══ -->
+<!-- ═══ КОРЗИНА ═══ -->
+<section id="page-cart" class="page">
+    <h1>Корзина</h1>
+    <div id="cart-items"></div>
+    <div class="cart-footer">
+        <p class="cart-total">Итого: <span id="cart-total">0</span> ₽</p>
+        <button id="btn-pay">Оплатить</button>
+    </div>
+</section>
+
+<!-- ═══ РЕГИСТРАЦИЯ ═══ -->
+<section id="page-register" class="page">
+    <h2>Регистрация</h2>
+    <form id="form-register">
+        <label>Email <input type="email" name="email" required/></label>
+        <label>Username <input type="text" name="username" required minlength="3"/></label>
+        <label>Пароль <input type="password" name="password" required minlength="6"/></label>
+        <button>Создать аккаунт</button>
+    </form>
+    <p class="switch">Уже есть? <a href="#" data-page="login">Войти</a></p>
+</section>
+
+<!-- ═══ ЛОГИН ═══ -->
 <section id="page-login" class="page">
     <h2>Вход</h2>
     <form id="form-login">
-        <label>
-            Username
-            <input type="text" name="username" required/>
-        </label>
-        <label>
-            Пароль
-            <input type="password" name="password" required/>
-        </label>
-        <button type="submit">Войти</button>
+        <label>Username <input type="text" name="username" required/></label>
+        <label>Пароль <input type="password" name="password" required/></label>
+        <button>Войти</button>
     </form>
-    <p class="switch">
-        Нет аккаунта?
-        <a href="#" data-goto="register">Регистрация</a>
-    </p>
+    <p class="switch">Нет аккаунта? <a href="#" data-page="register">Регистрация</a></p>
 </section>
 
-<!-- ═══ ЭКРАН: Кабинет ═══ -->
-<section id="page-dashboard" class="page">
-    <h2>Кабинет</h2>
+<!-- ═══ АДМИН ═══ -->
+<section id="page-admin" class="page">
+    <h1>Админ-панель</h1>
 
-    <!-- Профиль (только чтение) -->
-    <div id="profile-view">
-        <dl class="profile">
-            <dt>ID</dt>
-            <dd id="pv-id">—</dd>
-            <dt>Email</dt>
-            <dd id="pv-email">—</dd>
-            <dt>Username</dt>
-            <dd id="pv-username">—</dd>
-            <dt>Создан</dt>
-            <dd id="pv-created">—</dd>
-        </dl>
-        <button id="btn-edit">Изменить</button>
-        <button id="btn-logout" class="danger">Выйти</button>
-    </div>
+    <h3>Категории</h3>
+    <form id="form-add-cat" class="inline-form">
+        <input type="text" name="name" placeholder="Название" required/>
+        <button>Добавить</button>
+    </form>
+    <table id="tbl-cats" class="tbl">
+        <thead>
+        <tr>
+            <th>Название</th>
+            <th>Slug</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
 
-    <!-- Форма редактирования -->
-    <div id="profile-edit" class="hidden">
-        <form id="form-edit">
-            <label>
-                Username
-                <input type="text" name="username" required minlength="3"/>
-            </label>
-            <label>
-                Email
-                <input type="email" name="email" required/>
-            </label>
-            <label>
-                Новый пароль <span class="hint">(пусто = не менять)</span>
-                <input type="password" name="new_password" minlength="6"/>
-            </label>
-            <div class="btn-row">
-                <button type="submit">Сохранить</button>
-                <button type="button" id="btn-cancel-edit">Отмена</button>
-            </div>
-        </form>
-    </div>
+    <h3>Товары</h3>
+    <form id="form-add-product" class="inline-form">
+        <select name="category_id" id="admin-cat-select" required></select>
+        <input type="text" name="name" placeholder="Название" required/>
+        <input type="number" name="price" placeholder="Цена, ₽" required min="1"/>
+        <input type="number" name="quantity" placeholder="Кол-во" required min="0"/>
+        <button>Добавить</button>
+    </form>
+    <table id="tbl-products" class="tbl">
+        <thead>
+        <tr>
+            <th>ID</th>
+            <th>Название</th>
+            <th>Цена</th>
+            <th>Кол-во</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
 
-    <p id="msg" class="msg"></p>
+    <button id="btn-logout" class="danger">Выйти</button>
 </section>
+
+<!-- ═══ Тост-контейнер ═══ -->
+<div id="toasts"></div>
 
 <script src="app.js"></script>
 </body>
