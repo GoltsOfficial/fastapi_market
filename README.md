@@ -12,7 +12,7 @@
 - JWT-авторизация, восстановление пароля по email
 - Frontend в стиле DNS
 - Alembic-миграции, Docker one-command запуск
-- CI/CD: GitHub Actions (lint, tests, docker build/publish)
+- CI/CD: GitHub Actions (lint, tests ≥80% coverage, docker build/publish)
 
 ---
 
@@ -52,8 +52,6 @@ docker compose down -v
 cp .env.example .env
 ```
 
-В `.env` укажи SQLite или локальный Postgres:
-
 ```bash
 echo 'DATABASE_URL=sqlite:///./app.db' >> .env
 ```
@@ -89,11 +87,42 @@ python scripts/create_admin.py
 uvicorn app.main:app --reload --port 8000
 ```
 
-Тесты:
+---
+
+## Тесты
+
+Структура:
+
+```
+tests/
+  conftest.py       # фикстуры client / db / users
+  mixins.py         # AuthMixin, CatalogMixin, OrderMixin, ReviewMixin
+  test_auth.py
+  test_catalog.py
+  test_cart.py
+  test_admin_api.py
+  test_reviews.py
+  test_payments.py
+  test_models.py
+  test_security.py
+  test_deps.py
+  test_config.py
+  test_health.py
+```
+
+Запуск:
 
 ```bash
-pytest -q
+pytest
 ```
+
+С покрытием (порог **80%**):
+
+```bash
+pytest --cov=app --cov-report=term-missing --cov-fail-under=80
+```
+
+Из покрытия исключены только `app/admin.py` (SQLAdmin UI) и `app/yookassa_client.py` (живой SDK).
 
 ---
 
@@ -101,29 +130,11 @@ pytest -q
 
 На каждый **push/PR в `main`**:
 
-1. **Lint** — `ruff check` + `ruff format --check`
-2. **Test** — `alembic upgrade head` + `pytest`
-3. **Docker build** — проверка сборки образа
+1. **Lint** — `ruff check`
+2. **Test + coverage** — `pytest --cov-fail-under=80`
+3. **Docker build**
 
-На **push в `main` / тег `v*`**:
-
-- Сборка и публикация образа в **GHCR**
-  - `ghcr.io/<owner>/fastapi_market:latest`
-  - `ghcr.io/<owner>/fastapi_market:sha-<short>`
-  - `ghcr.io/<owner>/fastapi_market:vX.Y.Z` (для тегов)
-
-Workflows:
-
-- `.github/workflows/ci.yml`
-- `.github/workflows/docker-publish.yml`
-
-Пакет на GitHub: **Packages** у репозитория (нужен `packages: write`, уже в workflow).
-
-Запуск образа из GHCR:
-
-```bash
-docker pull ghcr.io/goltsofficial/fastapi_market:latest
-```
+На **push в `main` / тег `v*`** — публикация образа в GHCR.
 
 ---
 
@@ -145,19 +156,13 @@ docker pull ghcr.io/goltsofficial/fastapi_market:latest
 
 ## Полезные команды
 
-Логи приложения:
-
 ```bash
 docker compose logs -f app
 ```
 
-Миграции вручную в контейнере:
-
 ```bash
 docker compose exec app alembic upgrade head
 ```
-
-Новая миграция (локально, с активным venv):
 
 ```bash
 alembic revision --autogenerate -m "описание"
@@ -173,19 +178,16 @@ alembic upgrade head
 
 ```
 app/
-  config.py          # настройки из .env
-  main.py            # FastAPI + SQLAdmin
-  models.py          # User, Category, Product, Order, Review
-  admin.py           # SQLAdmin views
-  routers/           # auth, catalog, cart, payments, reviews
-  yookassa_client.py
-static/              # frontend (DNS-style)
-alembic/             # миграции
-tests/               # pytest
+  config.py
+  main.py
+  models.py
+  admin.py
+  routers/
+static/
+alembic/
+tests/                 # pytest + mixins
 scripts/
-  entrypoint.sh      # alembic → admin → uvicorn
-  create_admin.py
-.github/workflows/   # CI/CD
+.github/workflows/
 Dockerfile
 docker-compose.yml
 ```
