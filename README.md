@@ -12,6 +12,7 @@
 - JWT-авторизация, восстановление пароля по email
 - Frontend в стиле DNS
 - Alembic-миграции, Docker one-command запуск
+- CI/CD: GitHub Actions (lint, tests, docker build/publish)
 
 ---
 
@@ -54,7 +55,6 @@ cp .env.example .env
 В `.env` укажи SQLite или локальный Postgres:
 
 ```bash
-# пример для SQLite
 echo 'DATABASE_URL=sqlite:///./app.db' >> .env
 ```
 
@@ -74,6 +74,7 @@ Windows:
 
 ```bash
 pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 ```bash
@@ -86,6 +87,42 @@ python scripts/create_admin.py
 
 ```bash
 uvicorn app.main:app --reload --port 8000
+```
+
+Тесты:
+
+```bash
+pytest -q
+```
+
+---
+
+## CI/CD (GitHub Actions)
+
+На каждый **push/PR в `main`**:
+
+1. **Lint** — `ruff check` + `ruff format --check`
+2. **Test** — `alembic upgrade head` + `pytest`
+3. **Docker build** — проверка сборки образа
+
+На **push в `main` / тег `v*`**:
+
+- Сборка и публикация образа в **GHCR**
+  - `ghcr.io/<owner>/fastapi_market:latest`
+  - `ghcr.io/<owner>/fastapi_market:sha-<short>`
+  - `ghcr.io/<owner>/fastapi_market:vX.Y.Z` (для тегов)
+
+Workflows:
+
+- `.github/workflows/ci.yml`
+- `.github/workflows/docker-publish.yml`
+
+Пакет на GitHub: **Packages** у репозитория (нужен `packages: write`, уже в workflow).
+
+Запуск образа из GHCR:
+
+```bash
+docker pull ghcr.io/goltsofficial/fastapi_market:latest
 ```
 
 ---
@@ -144,9 +181,11 @@ app/
   yookassa_client.py
 static/              # frontend (DNS-style)
 alembic/             # миграции
+tests/               # pytest
 scripts/
   entrypoint.sh      # alembic → admin → uvicorn
   create_admin.py
+.github/workflows/   # CI/CD
 Dockerfile
 docker-compose.yml
 ```
