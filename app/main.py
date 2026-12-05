@@ -5,7 +5,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.staticfiles import StaticFiles
 
 from app.database import engine, Base
-from app.routers import auth, catalog, cart, admin as admin_router
+from app.routers import auth, catalog, cart, admin as admin_router, payments
 from app.admin import setup_admin
 
 Base.metadata.create_all(bind=engine)  # на этапе разработки; в проде — Alembic
@@ -19,7 +19,12 @@ app.add_middleware(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5500", "http://127.0.0.1:5500", "http://localhost:8000"],
+    allow_origins=[
+        "http://localhost:5500",
+        "http://127.0.0.1:5500",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -29,6 +34,7 @@ app.include_router(auth.router)
 app.include_router(catalog.router)
 app.include_router(cart.router)
 app.include_router(admin_router.router)
+app.include_router(payments.router)
 
 # SQLAdmin панель: /admin
 setup_admin(app)
@@ -38,4 +44,4 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 
 @app.get("/")
 def root():
-    return {"message": "FastAPI Market API. Admin: /admin"}
+    return {"message": "FastAPI Market API. Admin: /admin, Docs: /docs"}

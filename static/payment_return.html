@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Оплата — Market</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #f5f5f7;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .card {
+            background: #fff;
+            border-radius: 16px;
+            padding: 40px;
+            max-width: 420px;
+            width: 90%;
+            text-align: center;
+            box-shadow: 0 4px 24px rgba(0,0,0,.08);
+        }
+        .icon { font-size: 48px; margin-bottom: 16px; }
+        h1 { font-size: 22px; margin-bottom: 8px; }
+        p { color: #6b7280; margin-bottom: 24px; }
+        a {
+            display: inline-block;
+            background: #2563eb;
+            color: #fff;
+            text-decoration: none;
+            padding: 12px 28px;
+            border-radius: 10px;
+            font-weight: 600;
+        }
+        a:hover { background: #1d4ed8; }
+        .status { font-weight: 600; margin-bottom: 8px; }
+        .status.ok { color: #16a34a; }
+        .status.wait { color: #ca8a04; }
+        .status.fail { color: #dc2626; }
+    </style>
+</head>
+<body>
+<div class="card" id="card">
+    <div class="icon">⏳</div>
+    <h1>Проверяем оплату…</h1>
+    <p id="msg">Подождите несколько секунд</p>
+    <a href="/static/index.html">В магазин</a>
+</div>
+<script>
+(async () => {
+    const params = new URLSearchParams(location.search);
+    const orderId = params.get("order_id");
+    const card = document.getElementById("card");
+    const msg = document.getElementById("msg");
+    const token = localStorage.getItem("token");
+
+    if (!orderId) {
+        card.querySelector(".icon").textContent = "❓";
+        card.querySelector("h1").textContent = "Заказ не найден";
+        msg.textContent = "Нет номера заказа в URL";
+        return;
+    }
+
+    try {
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        const res = await fetch(`/cart/orders/${orderId}`, { headers });
+        if (!res.ok) throw new Error("Не удалось получить заказ");
+        const order = await res.json();
+
+        if (order.status === "succeeded") {
+            card.querySelector(".icon").textContent = "✅";
+            card.querySelector("h1").textContent = "Оплата прошла!";
+            msg.innerHTML = `<span class="status ok">Заказ #${order.id} оплачен</span><br>Сумма: ${(order.total_amount / 100).toFixed(2)} ₽`;
+        } else if (order.status === "canceled") {
+            card.querySelector(".icon").textContent = "❌";
+            card.querySelector("h1").textContent = "Оплата отменена";
+            msg.innerHTML = `<span class="status fail">Заказ #${order.id}</span>`;
+        } else {
+            card.querySelector(".icon").textContent = "⏳";
+            card.querySelector("h1").textContent = "Ожидаем подтверждения";
+            msg.innerHTML = `<span class="status wait">Заказ #${order.id} ещё обрабатывается</span><br>Обновите страницу через минуту`;
+        }
+    } catch (e) {
+        card.querySelector(".icon").textContent = "⚠️";
+        card.querySelector("h1").textContent = "Ошибка";
+        msg.textContent = e.message;
+    }
+})();
+</script>
+</body>
+</html>
