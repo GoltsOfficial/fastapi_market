@@ -10,7 +10,6 @@
 </head>
 <body>
 
-<!-- ═══ ШАПКА ═══ -->
 <header class="header">
     <div class="header-top">
         <div class="container header-top-inner">
@@ -45,16 +44,13 @@
         </div>
     </div>
     <div class="header-cats">
-        <div class="container" id="nav-categories">
-            <!-- категории подгрузятся JS -->
-        </div>
+        <div class="container" id="nav-categories"></div>
     </div>
 </header>
 
 <main class="main">
     <div class="container">
 
-        <!-- ═══ ГЛАВНАЯ / КАТАЛОГ ═══ -->
         <section id="page-home" class="page active">
             <div class="page-head">
                 <h1 id="catalog-title">Каталог</h1>
@@ -64,11 +60,39 @@
             <div id="products-grid" class="product-grid" style="display:none"></div>
         </section>
 
-        <!-- ═══ КОРЗИНА ═══ -->
+        <!-- Карточка товара + отзывы -->
+        <section id="page-product" class="page">
+            <button class="btn btn-outline btn-sm" data-page="home" style="margin-bottom:16px">← Назад</button>
+            <div id="product-detail" class="product-detail"></div>
+            <div class="reviews-block">
+                <h2>Отзывы</h2>
+                <div id="reviews-list"></div>
+                <form id="form-review" class="review-form" style="display:none">
+                    <h3>Ваш отзыв</h3>
+                    <label>Оценка
+                        <select name="rating" required>
+                            <option value="5">5 ★</option>
+                            <option value="4">4 ★</option>
+                            <option value="3">3 ★</option>
+                            <option value="2">2 ★</option>
+                            <option value="1">1 ★</option>
+                        </select>
+                    </label>
+                    <label>Текст<textarea name="text" rows="3" placeholder="Как вам товар?"></textarea></label>
+                    <button class="btn btn-primary">Отправить</button>
+                </form>
+                <p id="review-hint" class="page-sub"></p>
+            </div>
+        </section>
+
         <section id="page-cart" class="page">
             <div class="page-head"><h1>Корзина</h1></div>
             <div id="cart-items" class="cart-list"></div>
             <div class="cart-footer" id="cart-footer" style="display:none">
+                <label class="address-field">
+                    Адрес доставки
+                    <input type="text" id="shipping-address" placeholder="Город, улица, дом, квартира"/>
+                </label>
                 <div class="cart-total-block">
                     <span>Итого:</span>
                     <strong id="cart-total">0 ₽</strong>
@@ -82,7 +106,6 @@
             </div>
         </section>
 
-        <!-- ═══ ЗАКАЗЫ ═══ -->
         <section id="page-orders" class="page">
             <div class="page-head"><h1>Мои заказы</h1></div>
             <div id="orders-list" class="orders-list"></div>
@@ -92,7 +115,6 @@
             </div>
         </section>
 
-        <!-- ═══ РЕГИСТРАЦИЯ ═══ -->
         <section id="page-register" class="page">
             <div class="auth-card">
                 <h2>Регистрация</h2>
@@ -106,7 +128,6 @@
             </div>
         </section>
 
-        <!-- ═══ ЛОГИН ═══ -->
         <section id="page-login" class="page">
             <div class="auth-card">
                 <h2>Вход</h2>
@@ -122,7 +143,6 @@
             </div>
         </section>
 
-        <!-- ═══ ЗАБЫЛИ ПАРОЛЬ ═══ -->
         <section id="page-forgot" class="page">
             <div class="auth-card">
                 <h2>Восстановление пароля</h2>
@@ -134,7 +154,6 @@
             </div>
         </section>
 
-        <!-- ═══ СБРОС ПАРОЛЯ ═══ -->
         <section id="page-reset" class="page">
             <div class="auth-card">
                 <h2>Новый пароль</h2>
@@ -147,11 +166,10 @@
             </div>
         </section>
 
-        <!-- ═══ СТАРАЯ АДМИНКА (API) ═══ -->
         <section id="page-admin" class="page">
             <div class="page-head">
                 <h1>Быстрое управление</h1>
-                <p class="page-sub">Полная админка: <a href="/admin" target="_blank">/admin</a></p>
+                <p class="page-sub">Полная админка: <a href="/admin" target="_blank">/admin</a> (заказы, доставка, отзывы)</p>
             </div>
             <div class="admin-panel">
                 <h3>Категории</h3>
@@ -163,7 +181,6 @@
                     <thead><tr><th>Название</th><th>Slug</th><th></th></tr></thead>
                     <tbody></tbody>
                 </table>
-
                 <h3>Товары</h3>
                 <form id="form-add-product" class="inline-form">
                     <select name="category_id" id="admin-cat-select" required></select>
