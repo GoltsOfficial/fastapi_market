@@ -1,18 +1,23 @@
 # app/security.py
-from passlib.context import CryptContext  # или import bcrypt
 from datetime import datetime, timedelta, timezone
-from jose import jwt, JWTError
-# app/security.py  (продолжение)
-from fastapi import Depends, HTTPException, status
+
+from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jose import jwt, JWTError
+from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
-from app.models import User
+from app.config import settings
 from app.database import get_db
-# app/security.py  (фрагмент)
-from jose import jwt, JWTError
+from app.models import User
 
 bearer_scheme = HTTPBearer()
+
+SECRET_KEY = settings.secret_key
+ALGORITHM = settings.algorithm
+ACCESS_TOKEN_EXPIRE_MINUTES = settings.access_token_expire_minutes
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def get_current_user(
@@ -34,19 +39,13 @@ def get_current_user(
     return user
 
 
-SECRET_KEY = "change-me-in-prod-42chars!"  # в проде — из env
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
-
-
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
+    expire = datetime.now(timezone.utc) + (
+        expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def hash_password(plain: str) -> str:
@@ -58,7 +57,6 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 def verify_token(token: str) -> str:
-    """Возвращает username из sub, иначе бросает JWTError."""
     payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     sub = payload.get("sub")
     if sub is None:

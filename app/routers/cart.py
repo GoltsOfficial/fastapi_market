@@ -1,9 +1,8 @@
 # app/routers/cart.py
-import os
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.deps import get_current_user, get_admin
 from app.models import Product, User, Order, OrderItem, DELIVERY_STATUSES
@@ -12,8 +11,7 @@ from app.yookassa_client import create_payment, get_payment
 
 router = APIRouter(prefix="/cart", tags=["cart"])
 
-PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
-USE_YOOKASSA = bool(os.getenv("YOOKASSA_SECRET_KEY", ""))
+USE_YOOKASSA = bool(settings.yookassa_secret_key)
 
 
 @router.post("/pay", response_model=CartPayResponse)
@@ -31,7 +29,6 @@ def pay(
     for item in body.items:
         if item.qty < 1:
             raise HTTPException(400, f"Некорректное количество для товара {item.product_id}")
-
         product = db.query(Product).filter(Product.id == item.product_id).first()
         if not product:
             raise HTTPException(404, f"Товар {item.product_id} не найден")
@@ -40,7 +37,6 @@ def pay(
                 409,
                 f"Недостаточно '{product.name}': на складе {product.quantity}, заказано {item.qty}",
             )
-
         unit = product.final_price
         total += unit * item.qty
         lines.append((product, item.qty, unit))
@@ -71,7 +67,9 @@ def pay(
     db.refresh(order)
 
     if USE_YOOKASSA:
-        return_url = f"{PUBLIC_BASE_URL.rstrip('/')}/static/payment_return.html?order_id={order.id}"
+        return_url = (
+            f"{settings.public_base_url.rstrip('/')}/static/payment_return.html?order_id={order.id}"
+        )
         try:
             payment = create_payment(
                 amount=total / 100.0,
@@ -87,11 +85,9 @@ def pay(
 
         order.yookassa_payment_id = payment.id
         db.commit()
-
         confirmation_url = payment.confirmation.confirmation_url
         if not confirmation_url:
             raise HTTPException(status_code=502, detail="No confirmation_url from YooKassa")
-
         return CartPayResponse(
             message="Перейдите по ссылке для оплаты",
             total=total,
@@ -104,9 +100,8 @@ def pay(
         db.flush()
 
     order.status = "succeeded"
-    order.delivery_status = "packing"  # после оплаты сразу в сборку
+    order.delivery_status = "packing"
     db.commit()
-
     return CartPayResponse(
         message="Оплачено. Заказ передан в сборку.",
         total=total,
@@ -150,7 +145,6 @@ def get_order(
                 db.commit()
         except Exception:
             pass
-
     return order
 
 
@@ -161,16 +155,13 @@ def update_delivery(
         db: Session = Depends(get_db),
         _: User = Depends(get_admin),
 ):
-    """Админ: сменить статус доставки / трек / адрес."""
     if body.delivery_status not in DELIVERY_STATUSES:
         raise HTTPException(
-            400,
-            f"Недопустимый статус. Допустимы: {', '.join(DELIVERY_STATUSES)}",
+            400, f"Недопустимый статус. Допустимы: {', '.join(DELIVERY_STATUSES)}"
         )
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
         raise HTTPException(404, "Заказ не найден")
-
     order.delivery_status = body.delivery_status
     if body.tracking_number is not None:
         order.tracking_number = body.tracking_number

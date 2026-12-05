@@ -1,6 +1,4 @@
-"""
-Админка SQLAdmin — удобное управление данными магазина.
-"""
+"""Админка SQLAdmin."""
 
 from markupsafe import Markup
 from sqladmin import Admin, ModelView
@@ -8,6 +6,7 @@ from sqladmin.authentication import AuthenticationBackend
 from starlette.requests import Request
 from wtforms import SelectField, TextAreaField
 
+from app.config import settings
 from app.database import SessionLocal, engine
 from app.models import Category, Product, User, Order, OrderItem, Review
 from app.security import verify_password
@@ -258,10 +257,7 @@ class ReviewAdmin(ModelView, model=Review):
     }
     column_searchable_list = [Review.text]
     column_sortable_list = [Review.id, Review.rating, Review.created_at, Review.is_published]
-    column_formatters = {
-        Review.rating: _stars,
-        Review.is_published: _published,
-    }
+    column_formatters = {Review.rating: _stars, Review.is_published: _published}
     form_columns = [
         Review.product_id, Review.user_id, Review.rating, Review.text, Review.is_published,
     ]
@@ -278,7 +274,7 @@ class ReviewAdmin(ModelView, model=Review):
 
 
 def setup_admin(app) -> Admin:
-    authentication_backend = AdminAuth(secret_key="change-me-in-prod-42chars!")
+    authentication_backend = AdminAuth(secret_key=settings.secret_key)
     admin = Admin(
         app, engine,
         authentication_backend=authentication_backend,

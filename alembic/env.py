@@ -5,16 +5,14 @@ import sys
 from sqlalchemy import engine_from_config, pool
 from alembic import context
 
-# корень проекта в sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from app.database import Base, DATABASE_URL  # noqa: E402
-from app import models  # noqa: F401,E402 — регистрация моделей в metadata
+from app.config import settings  # noqa: E402
+from app.database import Base  # noqa: E402
+from app import models  # noqa: F401,E402
 
 config = context.config
-
-# URL из env или database.py, иначе из alembic.ini
-config.set_main_option("sqlalchemy.url", os.getenv("DATABASE_URL", DATABASE_URL))
+config.set_main_option("sqlalchemy.url", settings.database_url)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -29,7 +27,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        render_as_batch=True,  # нужно для ALTER в SQLite
+        render_as_batch=True,
     )
     with context.begin_transaction():
         context.run_migrations()

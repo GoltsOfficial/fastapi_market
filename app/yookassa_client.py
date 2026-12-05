@@ -1,27 +1,19 @@
-"""
-Обёртка над официальным SDK ЮKassa.
-Формат взят из fastapi_with_payment.
+"""Обёртка над SDK ЮKassa."""
 
-Документация: https://yookassa.ru/developers/api
-Создаём платёж → confirmation.confirmation_url → редирект пользователя.
-"""
-
-import os
 import uuid
 
 from yookassa import Configuration, Payment
 
-YOOKASSA_SHOP_ID = os.getenv("YOOKASSA_SHOP_ID", "1544965")
-YOOKASSA_SECRET_KEY = os.getenv("YOOKASSA_SECRET_KEY", "")
+from app.config import settings
 
 
 def _configure() -> None:
-    if not YOOKASSA_SECRET_KEY:
+    if not settings.yookassa_secret_key:
         raise RuntimeError(
             "YOOKASSA_SECRET_KEY не задан в .env — возьми ключ в кабинете ЮKassa"
         )
-    Configuration.account_id = YOOKASSA_SHOP_ID
-    Configuration.secret_key = YOOKASSA_SECRET_KEY
+    Configuration.account_id = settings.yookassa_shop_id
+    Configuration.secret_key = settings.yookassa_secret_key
 
 
 def create_payment(
@@ -31,19 +23,13 @@ def create_payment(
         return_url: str,
         metadata: dict,
 ) -> Payment:
-    """Создать платёж в ЮKassa. amount — в рублях."""
     _configure()
-
     value = f"{amount:.2f}"
-
     payment = Payment.create(
         {
             "amount": {"value": value, "currency": "RUB"},
             "capture": True,
-            "confirmation": {
-                "type": "redirect",
-                "return_url": return_url,
-            },
+            "confirmation": {"type": "redirect", "return_url": return_url},
             "description": description[:128],
             "metadata": {str(k): str(v) for k, v in metadata.items()},
         },
