@@ -57,6 +57,8 @@ class ProductOut(BaseModel):
     image_url: str
     discount_percent: int = 0
     final_price: int = 0
+    avg_rating: float = 0
+    reviews_count: int = 0
 
 
 class ProductIn(BaseModel):
@@ -108,9 +110,7 @@ class OrderOut(BaseModel):
 
 
 class OrderDeliveryUpdate(BaseModel):
-    delivery_status: str = Field(
-        description="awaiting|packing|shipped|delivered|returned|canceled"
-    )
+    delivery_status: str
     tracking_number: Optional[str] = None
     delivery_comment: Optional[str] = None
     shipping_address: Optional[str] = None
@@ -128,3 +128,25 @@ class CartPayResponse(BaseModel):
     removed_products: list[int] = []
     order_id: int | None = None
     confirmation_url: str | None = None
+
+
+class ReviewIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    text: str = ""
+
+
+class ReviewOut(BaseModel):
+    id: int
+    product_id: int
+    user_id: int
+    username: str = ""
+    rating: int
+    text: str
+    is_published: bool = True
+    created_at: datetime
+
+
+class ReviewAdminUpdate(BaseModel):
+    is_published: Optional[bool] = None
+    text: Optional[str] = None
+    rating: Optional[int] = Field(default=None, ge=1, le=5)

@@ -1,11 +1,9 @@
 # app/models.py
 from datetime import datetime
-from sqlalchemy import String, DateTime, ForeignKey, Integer, Text, func
+from sqlalchemy import String, DateTime, ForeignKey, Integer, Text, func, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
-# payment status: pending | succeeded | canceled
-# delivery status: awaiting | packing | shipped | delivered | returned | canceled
 DELIVERY_STATUSES = (
     "awaiting",
     "packing",
@@ -30,6 +28,7 @@ class User(Base):
     password_reset_expires: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     orders: Mapped[list["Order"]] = relationship("Order", back_populates="user", cascade="all, delete-orphan")
+    reviews: Mapped[list["Review"]] = relationship("Review", back_populates="user", cascade="all, delete-orphan")
 
     def __str__(self) -> str:
         return f"{self.username} (#{self.id})"
@@ -65,6 +64,9 @@ class Product(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     category: Mapped["Category"] = relationship(back_populates="products")
+    reviews: Mapped[list["Review"]] = relationship(
+        "Review", back_populates="product", cascade="all, delete-orphan"
+    )
 
     def __str__(self) -> str:
         return f"{self.name} (#{self.id})"
@@ -75,18 +77,25 @@ class Product(Base):
             return self.price
         return int(self.price * (100 - min(self.discount_percent, 100)) / 100)
 
+    @property
+    def avg_rating(self) -> float:
+        if not self.reviews:
+            return 0.0
+        return round(sum(r.rating for r in self.reviews) / len(self.reviews), 1)
+
+    @property
+    def reviews_count(self) -> int:
+        return len(self.reviews) if self.reviews is not None else 0
+
 
 class Order(Base):
-    """Заказ интернет-магазина."""
-
     __tablename__ = "orders"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     total_amount: Mapped[int] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(String(50), default="pending")  # оплата
+    status: Mapped[str] = mapped_column(String(50), default="pending")
 
-    # доставка
     delivery_status: Mapped[str] = mapped_column(String(50), default="awaiting")
     shipping_address: Mapped[str] = mapped_column(String(500), default="")
     tracking_number: Mapped[str] = mapped_column(String(100), default="")
@@ -122,3 +131,24 @@ class OrderItem(Base):
 
     def __str__(self) -> str:
         return f"{self.product_name} x{self.quantity}"
+
+
+class Review(Base):
+    """Отзыв пользователя о товаре (1 отзыв на товар от пользователя)."""
+
+    __tablename__ = "reviews"
+    __table_args__ = (UniqueConstraint("user_id", "product_id", name="uq_review_user_product"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    rating: Mapped[int] = mapped_column(Integer)  # 1–5
+    text: Mapped[str] = mapped_column(Text, default="")
+    is_published: Mapped[int] = mapped_column(Integer, default=1)  # 1=да, 0=скрыт
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    product: Mapped["Product"] = relationship("Product", back_populates="reviews")
+    user: Mapped["User"] = relationship("User", back_populates="reviews")
+
+    def __str__(self) -> str:
+        return f"Review #{self.id} ★{self.rating}"
