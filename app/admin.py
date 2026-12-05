@@ -52,7 +52,15 @@ def _role_badge(user: User, _attr) -> Markup:
 
 def _price_cell(product: Product, _attr) -> Markup:
     rub = product.price / 100
-    return Markup(f"{rub:,.2f} ₽".replace(",", " "))
+    if product.discount_percent > 0:
+        final = product.final_price / 100
+        return Markup(
+            f'<span style="text-decoration:line-through;color:#9ca3af;">{rub:,.0f}</span> '
+            f'<strong style="color:#dc2626;">{final:,.0f} ₽</strong> '
+            f'<span style="background:#fef2f2;color:#dc2626;padding:1px 6px;border-radius:4px;font-size:11px;">-{product.discount_percent}%</span>'
+            .replace(",", " ")
+        )
+    return Markup(f"{rub:,.0f} ₽".replace(",", " "))
 
 
 class UserAdmin(ModelView, model=User):
@@ -97,6 +105,7 @@ class ProductAdmin(ModelView, model=Product):
         Product.name,
         Product.category_id,
         Product.price,
+        Product.discount_percent,
         Product.quantity,
         Product.image_url,
         Product.created_at,
@@ -106,18 +115,20 @@ class ProductAdmin(ModelView, model=Product):
         Product.name: "Название",
         Product.category_id: "Категория",
         Product.price: "Цена",
+        Product.discount_percent: "Скидка %",
         Product.quantity: "Остаток",
         Product.image_url: "Картинка",
         Product.created_at: "Создан",
     }
     column_searchable_list = [Product.name, Product.description]
-    column_sortable_list = [Product.id, Product.name, Product.price, Product.quantity]
+    column_sortable_list = [Product.id, Product.name, Product.price, Product.quantity, Product.discount_percent]
     column_formatters = {Product.price: _price_cell}
     form_columns = [
         Product.category_id,
         Product.name,
         Product.description,
         Product.price,
+        Product.discount_percent,
         Product.quantity,
         Product.image_url,
     ]
