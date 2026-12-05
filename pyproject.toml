@@ -5,10 +5,10 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "W"]
 ignore = [
-  "E501",  # line length
-  "E741",  # ambiguous variable name
-  "F401",  # unused import — не блокируем на legacy
-  "F841",  # unused variable
+  "E501",
+  "E741",
+  "F401",
+  "F841",
 ]
 
 [tool.pytest.ini_options]
@@ -16,4 +16,23 @@ testpaths = ["tests"]
 pythonpath = ["."]
 filterwarnings = [
   "ignore::DeprecationWarning",
+]
+addopts = "-q --tb=short"
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+omit = [
+  "app/admin.py",          # SQLAdmin UI — сложно без браузера
+  "app/yookassa_client.py", # live SDK
+]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+skip_empty = true
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+  "raise RuntimeError",
 ]
