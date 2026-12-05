@@ -1,8 +1,8 @@
 """add categories products role
 
-Revision ID: fdc632e25bba
+Revision ID: 7eb3d68a7a0b
 Revises: 64ada415b4d3
-Create Date: 2026-12-05 16:04:14.166099
+Create Date: 2026-12-05 16:27:55.384198
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = 'fdc632e25bba'
+revision: str = '7eb3d68a7a0b'
 down_revision: Union[str, Sequence[str], None] = '64ada415b4d3'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

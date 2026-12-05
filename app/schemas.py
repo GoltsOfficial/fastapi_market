@@ -84,4 +84,4 @@ class UserOut(BaseModel):
     email: EmailStr
     username: str
     role: str = "user"
-    created_at: str
+    created_at: datetime
