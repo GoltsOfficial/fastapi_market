@@ -81,7 +81,36 @@ class CartPayRequest(BaseModel):
     items: list[CartItem]
 
 
+class OrderItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    product_id: int | None
+    product_name: str
+    unit_price: int
+    quantity: int
+    discount_percent: int
+
+
+class OrderOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    user_id: int
+    total_amount: int
+    status: str
+    yookassa_payment_id: str | None
+    created_at: datetime
+    items: list[OrderItemOut] = []
+
+
+class BuyResponse(BaseModel):
+    order_id: int
+    confirmation_url: str
+    total_amount: int
+
+
 class CartPayResponse(BaseModel):
     message: str
     total: int
     removed_products: list[int] = []
+    order_id: int | None = None
+    confirmation_url: str | None = None

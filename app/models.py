@@ -15,9 +15,10 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), default="user")  # "user" | "admin"
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
-    # восстановление пароля
     password_reset_token: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     password_reset_expires: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    orders: Mapped[list["Order"]] = relationship("Order", back_populates="user", cascade="all, delete-orphan")
 
     def __str__(self) -> str:
         return f"{self.username} (#{self.id})"
@@ -46,10 +47,9 @@ class Product(Base):
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
-    price: Mapped[int] = mapped_column(Integer)  # в копейках / центах
-    quantity: Mapped[int] = mapped_column(Integer, default=0)  # остаток на складе
+    price: Mapped[int] = mapped_column(Integer)  # в копейках
+    quantity: Mapped[int] = mapped_column(Integer, default=0)
     image_url: Mapped[str] = mapped_column(String(500), default="")
-    # скидка в процентах (0–100)
     discount_percent: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
@@ -60,7 +60,46 @@ class Product(Base):
 
     @property
     def final_price(self) -> int:
-        """Цена с учётом скидки (в копейках)."""
-        if self.discount_percent <= 0:
+        if not self.discount_percent or self.discount_percent <= 0:
             return self.price
         return int(self.price * (100 - min(self.discount_percent, 100)) / 100)
+
+
+class Order(Base):
+    """Заказ интернет-магазина."""
+
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    total_amount: Mapped[int] = mapped_column(Integer)  # копейки
+    status: Mapped[str] = mapped_column(String(50), default="pending")  # pending|succeeded|canceled
+    yookassa_payment_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped["User"] = relationship("User", back_populates="orders")
+    items: Mapped[list["OrderItem"]] = relationship(
+        "OrderItem", back_populates="order", cascade="all, delete-orphan"
+    )
+
+    def __str__(self) -> str:
+        return f"Order #{self.id} ({self.status})"
+
+
+class OrderItem(Base):
+    """Позиция заказа."""
+
+    __tablename__ = "order_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
+    product_name: Mapped[str] = mapped_column(String(200))
+    unit_price: Mapped[int] = mapped_column(Integer)  # цена на момент покупки (с учётом скидки)
+    quantity: Mapped[int] = mapped_column(Integer)
+    discount_percent: Mapped[int] = mapped_column(Integer, default=0)
+
+    order: Mapped["Order"] = relationship("Order", back_populates="items")
+
+    def __str__(self) -> str:
+        return f"{self.product_name} x{self.quantity}"
