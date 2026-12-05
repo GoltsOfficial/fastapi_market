@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.models import User
 from app.database import get_db
-
+# app/security.py  (фрагмент)
+from jose import jwt, JWTError
 
 bearer_scheme = HTTPBearer()
 
@@ -54,3 +55,12 @@ def hash_password(plain: str) -> str:
 
 def verify_password(plain: str, hashed: str) -> bool:
     return pwd_context.verify(plain, hashed)
+
+
+def verify_token(token: str) -> str:
+    """Возвращает username из sub, иначе бросает JWTError."""
+    payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    sub = payload.get("sub")
+    if sub is None:
+        raise JWTError("no sub")
+    return sub
