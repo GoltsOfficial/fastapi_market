@@ -1,29 +1,41 @@
 # app/main.py
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
+from starlette.staticfiles import StaticFiles
 
 from app.database import engine, Base
-# app/main.py  (добавляем роутер)
-from app.routers import auth, catalog, cart, admin
+from app.routers import auth, catalog, cart, admin as admin_router
+from app.admin import setup_admin
 
 Base.metadata.create_all(bind=engine)  # на этапе разработки; в проде — Alembic
 
-app = FastAPI()
+app = FastAPI(title="FastAPI Market")
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key="change-me-in-prod-42chars!",
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5500", "http://127.0.0.1:5500"],  # адрес фронта
+    allow_origins=["http://localhost:5500", "http://127.0.0.1:5500", "http://localhost:8000"],
     allow_credentials=True,
-    allow_methods=["*"],  # ← ключевое: разрешает OPTIONS
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
 app.include_router(auth.router)
 app.include_router(catalog.router)
 app.include_router(cart.router)
-app.include_router(admin.router)
+app.include_router(admin_router.router)
+
+# SQLAdmin панель: /admin
+setup_admin(app)
+
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
 @app.get("/")
 def root():
-    return {"message": "base text"}
+    return {"message": "FastAPI Market API. Admin: /admin"}
