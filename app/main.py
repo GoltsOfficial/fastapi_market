@@ -4,7 +4,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from app.database import engine, Base
 # app/main.py  (добавляем роутер)
-from app.routers import auth, catalog, cart, admin
+from app.routers import auth, catalog #cart, admin
 
 Base.metadata.create_all(bind=engine)  # на этапе разработки; в проде — Alembic
 
@@ -19,9 +19,9 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
-app.include_router(catalog.router)
-app.include_router(cart.router)
-app.include_router(admin.router)
+# app.include_router(catalog.router)
+# app.include_router(cart.router)
+# app.include_router(admin.router)
 
 
 @app.get("/")
