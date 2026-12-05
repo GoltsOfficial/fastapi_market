@@ -5,9 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import get_current_user
-from app.models import Product, User, Order, OrderItem
-from app.schemas import CartPayRequest, CartPayResponse, BuyResponse, OrderOut
+from app.deps import get_current_user, get_admin
+from app.models import Product, User, Order, OrderItem, DELIVERY_STATUSES
+from app.schemas import CartPayRequest, CartPayResponse, OrderOut, OrderDeliveryUpdate
 from app.yookassa_client import create_payment, get_payment
 
 router = APIRouter(prefix="/cart", tags=["cart"])
@@ -22,18 +22,10 @@ def pay(
         db: Session = Depends(get_db),
         current_user: User = Depends(get_current_user),
 ):
-    """
-    Оплата корзины:
-    1. Проверяем остатки.
-    2. Считаем сумму по final_price * qty (с учётом скидок).
-    3. Создаём Order + OrderItem.
-    4. Если настроен ЮKassa — создаём платёж и возвращаем confirmation_url.
-       Иначе (dev) сразу списываем склад и помечаем succeeded.
-    """
     if not body.items:
         raise HTTPException(400, "Корзина пуста")
 
-    lines: list[tuple[Product, int, int]] = []  # product, qty, unit_price
+    lines: list[tuple[Product, int, int]] = []
     total = 0
 
     for item in body.items:
@@ -57,6 +49,8 @@ def pay(
         user_id=current_user.id,
         total_amount=total,
         status="pending",
+        delivery_status="awaiting",
+        shipping_address=body.shipping_address or "",
     )
     db.add(order)
     db.flush()
@@ -76,7 +70,6 @@ def pay(
     db.commit()
     db.refresh(order)
 
-    # ── ЮKassa ──────────────────────────────────────
     if USE_YOOKASSA:
         return_url = f"{PUBLIC_BASE_URL.rstrip('/')}/static/payment_return.html?order_id={order.id}"
         try:
@@ -84,13 +77,11 @@ def pay(
                 amount=total / 100.0,
                 description=f"Заказ #{order.id} — Market",
                 return_url=return_url,
-                metadata={
-                    "order_id": order.id,
-                    "user_id": current_user.id,
-                },
+                metadata={"order_id": order.id, "user_id": current_user.id},
             )
         except Exception as exc:
             order.status = "canceled"
+            order.delivery_status = "canceled"
             db.commit()
             raise HTTPException(status_code=502, detail=f"YooKassa error: {exc}") from exc
 
@@ -108,23 +99,18 @@ def pay(
             confirmation_url=confirmation_url,
         )
 
-    # ── Dev-режим без ЮKassa: сразу успех ───────────
-    removed = []
     for product, qty, _ in lines:
         product.quantity -= qty
-        if product.quantity == 0:
-            # не удаляем товар, просто обнуляем (для истории заказов)
-            pass
         db.flush()
 
     order.status = "succeeded"
+    order.delivery_status = "packing"  # после оплаты сразу в сборку
     db.commit()
 
     return CartPayResponse(
-        message="Оплачено (dev-режим без ЮKassa). Спасибо!",
+        message="Оплачено. Заказ передан в сборку.",
         total=total,
         order_id=order.id,
-        removed_products=removed,
     )
 
 
@@ -153,7 +139,6 @@ def get_order(
     if order.user_id != current_user.id and current_user.role != "admin":
         raise HTTPException(404, "Заказ не найден")
 
-    # Подтянуть статус из ЮKassa, если pending
     if order.status == "pending" and order.yookassa_payment_id and USE_YOOKASSA:
         try:
             payment = get_payment(order.yookassa_payment_id)
@@ -161,6 +146,7 @@ def get_order(
                 _apply_success(db, order)
             elif payment.status == "canceled":
                 order.status = "canceled"
+                order.delivery_status = "canceled"
                 db.commit()
         except Exception:
             pass
@@ -168,10 +154,41 @@ def get_order(
     return order
 
 
+@router.patch("/orders/{order_id}/delivery", response_model=OrderOut)
+def update_delivery(
+        order_id: int,
+        body: OrderDeliveryUpdate,
+        db: Session = Depends(get_db),
+        _: User = Depends(get_admin),
+):
+    """Админ: сменить статус доставки / трек / адрес."""
+    if body.delivery_status not in DELIVERY_STATUSES:
+        raise HTTPException(
+            400,
+            f"Недопустимый статус. Допустимы: {', '.join(DELIVERY_STATUSES)}",
+        )
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(404, "Заказ не найден")
+
+    order.delivery_status = body.delivery_status
+    if body.tracking_number is not None:
+        order.tracking_number = body.tracking_number
+    if body.delivery_comment is not None:
+        order.delivery_comment = body.delivery_comment
+    if body.shipping_address is not None:
+        order.shipping_address = body.shipping_address
+    db.commit()
+    db.refresh(order)
+    return order
+
+
 def _apply_success(db: Session, order: Order) -> None:
     if order.status == "succeeded":
         return
     order.status = "succeeded"
+    if order.delivery_status == "awaiting":
+        order.delivery_status = "packing"
     for item in order.items:
         if item.product_id:
             product = db.query(Product).filter(Product.id == item.product_id).first()

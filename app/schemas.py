@@ -79,6 +79,7 @@ class CartItem(BaseModel):
 
 class CartPayRequest(BaseModel):
     items: list[CartItem]
+    shipping_address: str = ""
 
 
 class OrderItemOut(BaseModel):
@@ -97,9 +98,22 @@ class OrderOut(BaseModel):
     user_id: int
     total_amount: int
     status: str
+    delivery_status: str = "awaiting"
+    shipping_address: str = ""
+    tracking_number: str = ""
+    delivery_comment: str = ""
     yookassa_payment_id: str | None
     created_at: datetime
     items: list[OrderItemOut] = []
+
+
+class OrderDeliveryUpdate(BaseModel):
+    delivery_status: str = Field(
+        description="awaiting|packing|shipped|delivered|returned|canceled"
+    )
+    tracking_number: Optional[str] = None
+    delivery_comment: Optional[str] = None
+    shipping_address: Optional[str] = None
 
 
 class BuyResponse(BaseModel):

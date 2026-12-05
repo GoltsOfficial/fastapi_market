@@ -1,8 +1,19 @@
 # app/models.py
 from datetime import datetime
-from sqlalchemy import String, DateTime, ForeignKey, Integer, Text, Float, func
+from sqlalchemy import String, DateTime, ForeignKey, Integer, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
+
+# payment status: pending | succeeded | canceled
+# delivery status: awaiting | packing | shipped | delivered | returned | canceled
+DELIVERY_STATUSES = (
+    "awaiting",
+    "packing",
+    "shipped",
+    "delivered",
+    "returned",
+    "canceled",
+)
 
 
 class User(Base):
@@ -12,7 +23,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     username: Mapped[str] = mapped_column(String(100), unique=True, index=True)
     hashed_password: Mapped[str] = mapped_column(String(255))
-    role: Mapped[str] = mapped_column(String(20), default="user")  # "user" | "admin"
+    role: Mapped[str] = mapped_column(String(20), default="user")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     password_reset_token: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
@@ -47,7 +58,7 @@ class Product(Base):
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
-    price: Mapped[int] = mapped_column(Integer)  # в копейках
+    price: Mapped[int] = mapped_column(Integer)
     quantity: Mapped[int] = mapped_column(Integer, default=0)
     image_url: Mapped[str] = mapped_column(String(500), default="")
     discount_percent: Mapped[int] = mapped_column(Integer, default=0)
@@ -72,10 +83,20 @@ class Order(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    total_amount: Mapped[int] = mapped_column(Integer)  # копейки
-    status: Mapped[str] = mapped_column(String(50), default="pending")  # pending|succeeded|canceled
+    total_amount: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(50), default="pending")  # оплата
+
+    # доставка
+    delivery_status: Mapped[str] = mapped_column(String(50), default="awaiting")
+    shipping_address: Mapped[str] = mapped_column(String(500), default="")
+    tracking_number: Mapped[str] = mapped_column(String(100), default="")
+    delivery_comment: Mapped[str] = mapped_column(String(500), default="")
+
     yookassa_payment_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
 
     user: Mapped["User"] = relationship("User", back_populates="orders")
     items: Mapped[list["OrderItem"]] = relationship(
@@ -83,19 +104,17 @@ class Order(Base):
     )
 
     def __str__(self) -> str:
-        return f"Order #{self.id} ({self.status})"
+        return f"Order #{self.id} ({self.status}/{self.delivery_status})"
 
 
 class OrderItem(Base):
-    """Позиция заказа."""
-
     __tablename__ = "order_items"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
     product_name: Mapped[str] = mapped_column(String(200))
-    unit_price: Mapped[int] = mapped_column(Integer)  # цена на момент покупки (с учётом скидки)
+    unit_price: Mapped[int] = mapped_column(Integer)
     quantity: Mapped[int] = mapped_column(Integer)
     discount_percent: Mapped[int] = mapped_column(Integer, default=0)
 
