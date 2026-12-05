@@ -9,6 +9,20 @@ from app.schemas import CategoryIn, CategoryOut, ProductIn, ProductOut
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
+def _product_out(p: Product) -> dict:
+    return {
+        "id": p.id,
+        "category_id": p.category_id,
+        "name": p.name,
+        "description": p.description,
+        "price": p.price,
+        "quantity": p.quantity,
+        "image_url": p.image_url,
+        "discount_percent": p.discount_percent or 0,
+        "final_price": p.final_price,
+    }
+
+
 # ── Категории ───────────────────────────────────────
 @router.post("/categories", response_model=CategoryOut, status_code=201)
 def create_cat(body: CategoryIn, db: Session = Depends(get_db), _: User = Depends(get_admin)):
@@ -16,8 +30,8 @@ def create_cat(body: CategoryIn, db: Session = Depends(get_db), _: User = Depend
     if db.query(Category).filter(Category.slug == slug).first():
         raise HTTPException(409, "Категория уже есть")
     cat = Category(name=body.name, slug=slug)
-    db.add(cat);
-    db.commit();
+    db.add(cat)
+    db.commit()
     db.refresh(cat)
     return cat
 
@@ -25,18 +39,20 @@ def create_cat(body: CategoryIn, db: Session = Depends(get_db), _: User = Depend
 @router.delete("/categories/{id}", status_code=204)
 def delete_cat(id: int, db: Session = Depends(get_db), _: User = Depends(get_admin)):
     cat = db.query(Category).filter(Category.id == id).first()
-    if not cat: raise HTTPException(404)
-    db.delete(cat);
+    if not cat:
+        raise HTTPException(404)
+    db.delete(cat)
     db.commit()
 
 
 @router.put("/categories/{id}", response_model=CategoryOut)
 def update_cat(id: int, body: CategoryIn, db: Session = Depends(get_db), _: User = Depends(get_admin)):
     cat = db.query(Category).filter(Category.id == id).first()
-    if not cat: raise HTTPException(404)
+    if not cat:
+        raise HTTPException(404)
     cat.name = body.name
     cat.slug = body.name.lower().replace(" ", "-")
-    db.commit();
+    db.commit()
     db.refresh(cat)
     return cat
 
@@ -50,36 +66,41 @@ def create_product(
         _: User = Depends(get_admin),
 ):
     cat = db.query(Category).filter(Category.id == category_id).first()
-    if not cat: raise HTTPException(404, "Категория не найдена")
+    if not cat:
+        raise HTTPException(404, "Категория не найдена")
     p = Product(category_id=category_id, **body.model_dump())
-    db.add(p);
-    db.commit();
+    db.add(p)
+    db.commit()
     db.refresh(p)
-    return p
+    return _product_out(p)
 
 
 @router.put("/products/{id}", response_model=ProductOut)
 def update_product(
-        id: int, body: ProductIn,
-        db: Session = Depends(get_db), _: User = Depends(get_admin),
+        id: int,
+        body: ProductIn,
+        db: Session = Depends(get_db),
+        _: User = Depends(get_admin),
 ):
     p = db.query(Product).filter(Product.id == id).first()
-    if not p: raise HTTPException(404)
+    if not p:
+        raise HTTPException(404)
     for k, v in body.model_dump().items():
         setattr(p, k, v)
-    db.commit();
+    db.commit()
     db.refresh(p)
-    return p
+    return _product_out(p)
 
 
 @router.delete("/products/{id}", status_code=204)
 def delete_product(id: int, db: Session = Depends(get_db), _: User = Depends(get_admin)):
     p = db.query(Product).filter(Product.id == id).first()
-    if not p: raise HTTPException(404)
-    db.delete(p);
+    if not p:
+        raise HTTPException(404)
+    db.delete(p)
     db.commit()
 
 
 @router.get("/products", response_model=list[ProductOut])
 def list_all_products(db: Session = Depends(get_db), _: User = Depends(get_admin)):
-    return db.query(Product).all()
+    return [_product_out(p) for p in db.query(Product).all()]
