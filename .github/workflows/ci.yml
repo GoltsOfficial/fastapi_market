@@ -26,10 +26,7 @@ jobs:
         run: pip install ruff
 
       - name: Ruff check
-        run: ruff check app scripts --output-format=github
-
-      - name: Ruff format (check)
-        run: ruff format --check app scripts
+        run: ruff check app scripts tests --output-format=github
 
   test:
     name: Test

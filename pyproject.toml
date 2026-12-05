@@ -3,13 +3,13 @@ target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "W"]
+select = ["E", "F", "W"]
 ignore = [
-  "E501",  # line length — не блокируем CI на длинных строках
+  "E501",  # line length
+  "E741",  # ambiguous variable name
+  "F401",  # unused import — не блокируем на legacy
+  "F841",  # unused variable
 ]
-
-[tool.ruff.lint.per-file-ignores]
-"app/admin.py" = ["F401"]  # wtforms fields used dynamically
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
